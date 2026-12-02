@@ -209,6 +209,17 @@ impl Scheduler {
         self.locks.occupancy(host, class)
     }
 
+    /// Another machine that could take this job if one of its slots freed.
+    ///
+    /// A job whose only candidate is this machine has nothing to wait for: the
+    /// local fallback runs it here whatever the queue does, so the wait is
+    /// latency and no admission control. See ADR 0035.
+    pub fn has_remote_candidate(&self, job: &Job) -> bool {
+        self.hosts
+            .iter()
+            .any(|host| !host.local && self.eligible(host, job))
+    }
+
     /// The machine this process runs on, when it takes jobs itself and can
     /// read this job's input. A Light job that finds its light pool full runs
     /// here instead of waiting: a second frame job costs little, and waiting

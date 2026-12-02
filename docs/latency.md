@@ -555,6 +555,11 @@ the production client that was the 60 s `ffmpeg -version` measured on
 `a_light_job_starts_while_the_only_heavy_slot_is_held` in
 `tests/light_pool.rs`.
 
+A Heavy job got the same treatment later (ADR 0035): when no remote host could
+take it, the wait only delayed Jellyfin, and the local fallback ran it anyway.
+`tests/no_remote_candidate.rs` holds the heavy slot and shows the dispatch
+returning in milliseconds.
+
 ## What these numbers do not cover
 
 - A real network. Loopback has no RTT, no loss, no reordering. The `netem` runs

@@ -125,7 +125,15 @@ fn run() -> Result<i32> {
         capabilities: capabilities::required(&args),
     };
 
-    let wait = Duration::from_secs(config.queue_wait_secs);
+    // Only wait for a slot another machine could free. With no remote
+    // candidate the local fallback runs this job here whatever the queue
+    // says, so the wait delays Jellyfin for nothing: it holds the request for
+    // the first HLS segment during it, and hls.js abandons at 20 s.
+    let wait = if scheduler.has_remote_candidate(&job) {
+        Duration::from_secs(config.queue_wait_secs)
+    } else {
+        Duration::ZERO
+    };
     match dispatch(
         &scheduler,
         &journal,
@@ -141,8 +149,10 @@ fn run() -> Result<i32> {
             // `queue_wait_secs`, so quoting that number would mislead.
             let why = if job.class() == Class::Light {
                 "no free light slot".to_string()
+            } else if wait.is_zero() && config.queue_wait_secs > 0 {
+                "no other host can take this job".to_string()
             } else {
-                format!("no worker slot after {}s", config.queue_wait_secs)
+                format!("no worker slot after {}s", wait.as_secs())
             };
             // A probe is cheap and Jellyfin needs it for direct-play, so only
             // an ffmpeg job is refused when the fallback is forbidden.

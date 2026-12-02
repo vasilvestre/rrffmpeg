@@ -78,7 +78,9 @@ Rules that apply once a worker is configured:
    gives the numbers.
 2. Never let a client without a GPU quietly transcode. After `queue_wait_secs`
    without a worker slot the process runs the local binary, unless you set
-   `fallback_local = false`. Keep it false on a GPU-less client: an `ffmpeg`
+   `fallback_local = false`. The wait only happens when another host could take
+   the job, so a config with one local host starts it at once (ADR 0035). Keep
+   `fallback_local` false on a GPU-less client: an `ffmpeg`
    job then exits 1 and logs `no worker slot after`, while an `ffprobe` still
    falls back, because a local probe is cheap and Jellyfin needs it for
    direct-play. On a shared box the fallback runs ffmpeg at the lowest priority,
