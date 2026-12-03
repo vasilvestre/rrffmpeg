@@ -112,6 +112,60 @@ fn a_single_local_host_does_not_wait() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// With the fallback forbidden, a job that has no other host to run on is
+/// refused at once and names the case: there is no slot to wait for, so the
+/// `queue_wait_secs` message would be a lie.
+#[test]
+fn a_forbidden_fallback_names_the_missing_host() {
+    let root = dir("refused");
+    let state = root.join("state");
+    fs::create_dir_all(&state).expect("state dir");
+
+    let locks = LockDir::new(&state);
+    let _hold = locks
+        .try_acquire(&host("here", true), "holder", rrffmpeg::Class::Heavy)
+        .expect("the only heavy slot is free");
+
+    let marker = root.join("ran");
+    let bin = root.join("local");
+    executable(
+        &bin,
+        &format!("#!/bin/sh\ntouch '{}'\nexit 0\n", marker.display()),
+    );
+
+    let config = root.join("config.toml");
+    fs::write(
+        &config,
+        format!(
+            "state_dir = \"{state}\"\nqueue_wait_secs = 60\nfallback_local = false\nssh_persist_secs = 0\n\n\
+             [[hosts]]\nname = \"here\"\nlocal = true\nreads = [\"/m\"]\nlight_concurrency = 2\n",
+            state = state.display()
+        ),
+    )
+    .expect("config");
+
+    let (out, elapsed) = run(&config, &bin, &["-i", "file:/m/x.mkv", "-c:v", "libx264"]);
+
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!marker.exists(), "a forbidden fallback still ran locally");
+    assert!(
+        elapsed < Duration::from_secs(10),
+        "waited {elapsed:?} with nothing to wait for"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("no other host can take this job"),
+        "{stderr}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
 /// The wait stays when a remote worker could free a slot: that is the whole
 /// point of `queue_wait_secs`, and dropping it would send jobs to the local
 /// binary while the GPU host is about to be free.
