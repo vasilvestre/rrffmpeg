@@ -6,8 +6,9 @@ Date: 2026-12-02
 ## Context
 
 ADR 0032 gave a Light job a fast lane and let it run on the local binary as
-soon as its own light pool was full. A Heavy job kept the ADR 0006 rule: poll
-for a slot for `queue_wait_secs`, then log one line and run locally.
+soon as its own light pool was full. A Heavy job kept the ADR 0008 rule:
+poll for a slot for `queue_wait_secs`, then log one line and run locally.
+ADR 0030 said the same for an input no host covers.
 
 On a config with one `local = true` host and `fallback_local = true`, no other
 machine can free a slot. The wait did cap concurrency there: when the holder

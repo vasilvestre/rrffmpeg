@@ -1,6 +1,6 @@
 # 0030: A host declares the roots it can read
 
-Status: Accepted
+Status: Accepted, amended by ADR-0035
 
 Date: 2026-11-19
 
