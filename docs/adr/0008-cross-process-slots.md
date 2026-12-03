@@ -1,6 +1,6 @@
 # 0008: Cross-process slots, and a down verdict that expires
 
-Status: Accepted
+Status: Accepted, amended by ADR-0035
 Date: 2026-11-17
 
 ## Context

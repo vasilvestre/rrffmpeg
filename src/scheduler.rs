@@ -209,6 +209,25 @@ impl Scheduler {
         self.locks.occupancy(host, class)
     }
 
+    /// Another machine that could take this job if one of its slots freed.
+    ///
+    /// A job whose only candidate is this machine has nothing to wait for
+    /// when the fallback may run it here: the fallback runs the job whatever
+    /// the queue does, so the wait is latency and no admission control. A
+    /// forbidden fallback still waits, for this machine's own slot. See
+    /// ADR 0035.
+    ///
+    /// A live down verdict does not remove a host: it expires within
+    /// `down_ttl_secs` and the janitor retests the host meanwhile, so the wait
+    /// is what lets this job reach that machine instead of encoding here.
+    pub fn has_remote_candidate(&self, job: &Job) -> bool {
+        self.hosts.iter().any(|host| {
+            !host.local
+                && self.capability_ok(host, job.capabilities.as_slice())
+                && paths::reads_inputs(host, &job.args)
+        })
+    }
+
     /// The machine this process runs on, when it takes jobs itself and can
     /// read this job's input. A Light job that finds its light pool full runs
     /// here instead of waiting: a second frame job costs little, and waiting

@@ -125,7 +125,17 @@ fn run() -> Result<i32> {
         capabilities: capabilities::required(&args),
     };
 
-    let wait = Duration::from_secs(config.queue_wait_secs);
+    // Skip the wait only when the fallback will run this job here anyway:
+    // with no remote candidate and the fallback allowed, the queue controls
+    // nothing, so the wait only delays Jellyfin: it holds the request for the
+    // first HLS segment during it, and hls.js abandons at 20 s. A forbidden
+    // fallback keeps the wait even then: it is the queue for this machine's
+    // own slot, and ADR 0019 refuses the job only after it.
+    let wait = if !config.fallback_local || scheduler.has_remote_candidate(&job) {
+        Duration::from_secs(config.queue_wait_secs)
+    } else {
+        Duration::ZERO
+    };
     match dispatch(
         &scheduler,
         &journal,
@@ -141,8 +151,10 @@ fn run() -> Result<i32> {
             // `queue_wait_secs`, so quoting that number would mislead.
             let why = if job.class() == Class::Light {
                 "no free light slot".to_string()
+            } else if wait.is_zero() && config.queue_wait_secs > 0 {
+                "no other host can take this job".to_string()
             } else {
-                format!("no worker slot after {}s", config.queue_wait_secs)
+                format!("no worker slot after {}s", wait.as_secs())
             };
             // A probe is cheap and Jellyfin needs it for direct-play, so only
             // an ffmpeg job is refused when the fallback is forbidden.

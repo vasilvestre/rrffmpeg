@@ -17,7 +17,7 @@ ADR-NNNN` and add the new record.
 | [0005](0005-ssh-transport.md) | SSH is the v1 transport, behind a trait | Accepted |
 | [0006](0006-placement-caps-and-wait.md) | Per-host concurrency plus capability match, wait then local | Superseded by [0008](0008-cross-process-slots.md) |
 | [0007](0007-pid-file-liveness.md) | Per-job pid file for liveness | Accepted |
-| [0008](0008-cross-process-slots.md) | Cross-process slot files and an expiring down verdict | Accepted |
+| [0008](0008-cross-process-slots.md) | Cross-process slot files and an expiring down verdict | Accepted, amended by [0035](0035-a-job-with-no-other-host-does-not-wait.md) |
 | [0009](0009-agent-transport.md) | An agent daemon as a second transport | Accepted, transport superseded by [0010](0010-agent-tls.md) |
 | [0010](0010-agent-tls.md) | TLS with one pinned certificate, one connection per direction | Accepted, amended by [0018](0018-one-thread-relay-and-lazy-stdin.md) |
 | [0011](0011-journal-timings.md) | The journal carries its own timings, read back by `rrffmpeg-stats` | Accepted |
@@ -39,10 +39,11 @@ ADR-NNNN` and add the new record.
 | [0027](0027-av1-is-a-codec-token.md) | AV1 gets its own codec token per encoder family | Accepted |
 | [0028](0028-jellyfin-settings-audit.md) | The Jellyfin audit reuses the placement rule, and reads `encoding.xml` | Accepted |
 | [0029](0029-a-local-host-takes-part-in-placement.md) | `local = true` puts the client's own GPU in the placement decision | Accepted |
-| [0030](0030-a-host-declares-what-it-can-read.md) | A host declares the roots it can read, and placement skips one that cannot | Accepted |
+| [0030](0030-a-host-declares-what-it-can-read.md) | A host declares the roots it can read, and placement skips one that cannot | Accepted, amended by [0035](0035-a-job-with-no-other-host-does-not-wait.md) |
 | [0031](0031-placement-is-an-order-not-the-file.md) | Placement is a total order: no-ssh, then `prefer`, then load, then name | Accepted |
 | [0032](0032-two-pools-for-jobs.md) | Two pools per host: Light jobs never take a transcode slot, and a local child dies with its wrapper | Accepted |
 | [0033](0033-size-the-pools-from-measured-speed.md) | The pool caps come from measured speed in the journal, and a throttled job is parked, not slow | Accepted, amended by [0034](0034-an-absent-cap-is-auto-everywhere.md) |
 | [0034](0034-an-absent-cap-is-auto-everywhere.md) | An absent `concurrency` is `"auto"` on every host, workers included | Accepted |
+| [0035](0035-a-job-with-no-other-host-does-not-wait.md) | A job whose only candidate is this machine does not wait for a slot when the fallback may run it | Accepted |
 
-Records dated 2026-11-17 to 2026-11-21.
+Records dated 2026-11-17 to 2026-12-02.
