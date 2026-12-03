@@ -211,9 +211,11 @@ impl Scheduler {
 
     /// Another machine that could take this job if one of its slots freed.
     ///
-    /// A job whose only candidate is this machine has nothing to wait for: the
-    /// local fallback runs it here whatever the queue does, so the wait is
-    /// latency and no admission control. See ADR 0035.
+    /// A job whose only candidate is this machine has nothing to wait for
+    /// when the fallback may run it here: the fallback runs the job whatever
+    /// the queue does, so the wait is latency and no admission control. A
+    /// forbidden fallback still waits, for this machine's own slot. See
+    /// ADR 0035.
     ///
     /// A live down verdict does not remove a host: it expires within
     /// `down_ttl_secs` and the janitor retests the host meanwhile, so the wait

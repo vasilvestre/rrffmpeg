@@ -44,6 +44,6 @@ ADR-NNNN` and add the new record.
 | [0032](0032-two-pools-for-jobs.md) | Two pools per host: Light jobs never take a transcode slot, and a local child dies with its wrapper | Accepted |
 | [0033](0033-size-the-pools-from-measured-speed.md) | The pool caps come from measured speed in the journal, and a throttled job is parked, not slow | Accepted, amended by [0034](0034-an-absent-cap-is-auto-everywhere.md) |
 | [0034](0034-an-absent-cap-is-auto-everywhere.md) | An absent `concurrency` is `"auto"` on every host, workers included | Accepted |
-| [0035](0035-a-job-with-no-other-host-does-not-wait.md) | A job whose only candidate is this machine does not wait for a slot | Accepted |
+| [0035](0035-a-job-with-no-other-host-does-not-wait.md) | A job whose only candidate is this machine does not wait for a slot when the fallback may run it | Accepted |
 
 Records dated 2026-11-17 to 2026-11-21.

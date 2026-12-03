@@ -125,11 +125,13 @@ fn run() -> Result<i32> {
         capabilities: capabilities::required(&args),
     };
 
-    // Only wait for a slot another machine could free. With no remote
-    // candidate the local fallback runs this job here whatever the queue
-    // says, so the wait delays Jellyfin for nothing: it holds the request for
-    // the first HLS segment during it, and hls.js abandons at 20 s.
-    let wait = if scheduler.has_remote_candidate(&job) {
+    // Skip the wait only when the fallback will run this job here anyway:
+    // with no remote candidate and the fallback allowed, the queue controls
+    // nothing, so the wait only delays Jellyfin: it holds the request for the
+    // first HLS segment during it, and hls.js abandons at 20 s. A forbidden
+    // fallback keeps the wait even then: it is the queue for this machine's
+    // own slot, and ADR 0019 refuses the job only after it.
+    let wait = if !config.fallback_local || scheduler.has_remote_candidate(&job) {
         Duration::from_secs(config.queue_wait_secs)
     } else {
         Duration::ZERO

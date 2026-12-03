@@ -556,9 +556,9 @@ the production client that was the 60 s `ffmpeg -version` measured on
 `tests/light_pool.rs`.
 
 A Heavy job got the same treatment later (ADR 0035): when no remote host could
-take it, the wait only delayed Jellyfin, and the local fallback ran it anyway.
-`tests/no_remote_candidate.rs` holds the heavy slot and shows the dispatch
-returning in milliseconds.
+take it and the fallback may run it, the wait only delayed Jellyfin, and the
+local fallback ran the job anyway. `tests/no_remote_candidate.rs` holds the
+heavy slot and shows the dispatch returning in milliseconds.
 
 ## What these numbers do not cover
 

@@ -159,11 +159,11 @@ to = "/home/bob/transcode"
 - `[[hosts.paths]]` rewrites the input and the output roots. The longest
   matching `from` wins, in both directions.
 - `fallback_local = false` stops an `ffmpeg` job from running on the client
-  when no worker slot frees up: it exits 1 and logs `no worker slot after`, or
-  `no other host can take this job` when no host was ever a candidate. An
-  `ffprobe` still runs locally, because Jellyfin needs it for direct-play
-  and a local probe is cheap. Leave the default `true` only on a client that
-  has the GPU.
+  when no worker slot frees up: it waits `queue_wait_secs`, then exits 1 and
+  logs `no worker slot after`, whether or not another host was ever a
+  candidate. An `ffprobe` still runs locally, because Jellyfin needs it for
+  direct-play and a local probe is cheap. Leave the default `true` only on a
+  client that has the GPU.
 
 Use SSH keys for the user that runs Jellyfin, so a transcode never waits on a
 password prompt:

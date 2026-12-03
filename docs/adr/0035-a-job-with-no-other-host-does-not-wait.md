@@ -33,24 +33,29 @@ a SyncPlay group of two viewers:
 machine advertises every capability the job needs and declares a root for
 every input. A live down verdict does not remove a host: it expires within
 `down_ttl_secs` and the janitor retests the host meanwhile, so the wait is
-what lets the job reach that worker. When no host qualifies, the dispatch
-wait is zero. Everything else is unchanged: the slot is still taken when one
-is free, the local fallback still runs, and the log line says which case
-applied:
+what lets the job reach that worker. When no host qualifies and
+`fallback_local` allows the fallback, the dispatch wait is zero. A forbidden
+fallback keeps the wait even then: it is the queue for this machine's own
+slot, and ADR 0019's refusal comes after it. Everything else is unchanged:
+the slot is still taken when one is free, the local fallback still runs, and
+the log line says which case applied:
 
 ```text
 rrffmpeg: no other host can take this job, running locally
 ```
 
 The configured `queue_wait_secs` is still honoured whenever a remote candidate
-exists, and still names itself in `no worker slot after 60s`.
+exists or the fallback is forbidden, and still names itself in
+`no worker slot after 60s`.
 
 ## Consequences
 
-- A single-host config starts its jobs at once. The cap no longer delays
-  anything there, and it never limited concurrency there either: the fallback
-  ran the job after the wait. An operator who wants the cap enforced instead of
-  delayed sets `fallback_local = false`, the switch ADR 0019 added for it.
+- A single-host config with the fallback allowed starts its jobs at once. The
+  cap no longer delays anything there, and it never limited concurrency there
+  either: the fallback ran the job after the wait. An operator who wants the
+  cap enforced instead of delayed sets `fallback_local = false`, the switch
+  ADR 0019 added for it: the wait then stays as the queue for this machine's
+  own slot, and only a job that cannot start within it is refused.
 - A multi-host config behaves exactly as before, a live down verdict included:
   the wait is what lets a job reach a better host instead of encoding on a
   client without a GPU, and what gives the janitor time to retest a host
@@ -77,8 +82,8 @@ exists, and still names itself in `no worker slot after 60s`.
 
 ## Measure
 
-`a_single_local_host_does_not_wait`, `a_remote_candidate_keeps_the_wait` and
-`a_down_verdict_keeps_the_wait` in `tests/no_remote_candidate.rs` hold the
-slot with a real `flock` from another process, or publish a live down
-verdict: the first returns in milliseconds with `queue_wait_secs = 60`, the
-others still spend their 2 s and name them.
+`a_single_local_host_does_not_wait`, `a_forbidden_fallback_keeps_the_wait`,
+`a_remote_candidate_keeps_the_wait` and `a_down_verdict_keeps_the_wait` in
+`tests/no_remote_candidate.rs` hold the slot with a real `flock` from another
+process, or publish a live down verdict: the first returns in milliseconds
+with `queue_wait_secs = 60`, the others still spend their 2 s and name them.

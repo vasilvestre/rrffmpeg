@@ -272,7 +272,7 @@ relayed byte count per job on the agent path.</p>
   <tbody>
     <tr><td><code>hosts</code></td><td><code>[]</code></td><td>Workers. Empty means every job runs locally.</td></tr>
     <tr><td><code>state_dir</code></td><td><code>~/.local/state/rrffmpeg</code></td><td>Journal, pid files and the coordinator slot files. Put it on a local filesystem; a network mount breaks the slot cap silently.</td></tr>
-    <tr><td><code>queue_wait_secs</code></td><td><code>600</code></td><td>How long a job waits for a free worker slot before running locally. The wait happens only when another host could take the job, so a config whose only host is this machine starts at once.</td></tr>
+    <tr><td><code>queue_wait_secs</code></td><td><code>600</code></td><td>How long a job waits for a free worker slot before running locally. The wait is skipped only when no other host could take the job and the fallback may run it, so a config whose only host is this machine starts at once unless <code>fallback_local = false</code>.</td></tr>
     <tr><td><code>fallback_local</code></td><td><code>true</code></td><td>Run the local binary when no slot frees up. Set it to <code>false</code> on a client without a GPU: an ffmpeg job then exits 1 and logs the error, while an ffprobe still runs locally for direct-play.</td></tr>
     <tr><td><code>local_env</code></td><td><code>{}</code></td><td>Variables set on the local binary, as a table of strings.</td></tr>
     <tr><td><code>down_ttl_secs</code></td><td><code>60</code></td><td>How long one process's "host down" verdict is trusted by the others. Expiry is the repair mechanism.</td></tr>
@@ -343,12 +343,12 @@ size stays off the dispatch path. The harness and the raw runs live in
 <code>docs/latency.md</code>.</p>
 
 <p>Keep <code>state_dir</code> on a local filesystem, tmpfs if the disk is
-slow, because a network mount breaks the slot cap silently. The wait happens
-only when another host could take the job; after <code>queue_wait_secs</code>
-without a free slot the job runs locally unless
-<code>fallback_local = false</code>, which refuses an ffmpeg job with exit 1
-and still allows a local ffprobe. A client without a GPU sets the switch and
-watches the <code>no worker slot</code> log line.</p>
+slow, because a network mount breaks the slot cap silently. The wait is
+skipped only when no other host could take the job and the fallback may run
+it; otherwise, after <code>queue_wait_secs</code> without a free slot the
+job runs locally unless <code>fallback_local = false</code>, which refuses an
+ffmpeg job with exit 1 and still allows a local ffprobe. A client without a
+GPU sets the switch and watches the <code>no worker slot</code> log line.</p>
 
 <h3>Path maps</h3>
 

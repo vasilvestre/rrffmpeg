@@ -1,9 +1,12 @@
-//! A job waits for a slot only when another machine could free one.
+//! A job skips the wait for a slot only when the fallback will run it here
+//! anyway.
 //!
 //! With `fallback_local` the job runs on this machine whatever the queue does,
 //! so a config with no remote host must start it at once. Jellyfin holds the
 //! request for the first HLS segment during the wait, and hls.js abandons it
-//! after 20 s, which the viewer sees as a failed transcode.
+//! after 20 s, which the viewer sees as a failed transcode. With the fallback
+//! forbidden the wait stays even with no remote host: it is the queue for
+//! this machine's own slot, and the refusal comes after it.
 
 use rrffmpeg::config::Host;
 use rrffmpeg::locks::LockDir;
@@ -112,11 +115,12 @@ fn a_single_local_host_does_not_wait() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// With the fallback forbidden, a job that has no other host to run on is
-/// refused at once and names the case: there is no slot to wait for, so the
-/// `queue_wait_secs` message would be a lie.
+/// With the fallback forbidden the wait stays even with no other host: it is
+/// the queue for this machine's own slot, so the cap still holds, and a job
+/// that cannot start within `queue_wait_secs` is refused after the wait and
+/// names it (ADR 0019).
 #[test]
-fn a_forbidden_fallback_names_the_missing_host() {
+fn a_forbidden_fallback_keeps_the_wait() {
     let root = dir("refused");
     let state = root.join("state");
     fs::create_dir_all(&state).expect("state dir");
@@ -137,7 +141,7 @@ fn a_forbidden_fallback_names_the_missing_host() {
     fs::write(
         &config,
         format!(
-            "state_dir = \"{state}\"\nqueue_wait_secs = 60\nfallback_local = false\nssh_persist_secs = 0\n\n\
+            "state_dir = \"{state}\"\nqueue_wait_secs = 2\nfallback_local = false\nssh_persist_secs = 0\n\n\
              [[hosts]]\nname = \"here\"\nlocal = true\nreads = [\"/m\"]\nlight_concurrency = 2\n",
             state = state.display()
         ),
@@ -154,14 +158,12 @@ fn a_forbidden_fallback_names_the_missing_host() {
     );
     assert!(!marker.exists(), "a forbidden fallback still ran locally");
     assert!(
-        elapsed < Duration::from_secs(10),
-        "waited {elapsed:?} with nothing to wait for"
+        elapsed >= Duration::from_secs(2),
+        "gave up after {elapsed:?} while this machine's own slot could free"
     );
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("no other host can take this job"),
-        "{stderr}"
-    );
+    assert!(stderr.contains("no worker slot after 2s"), "{stderr}");
+    assert!(stderr.contains("fallback_local is false"), "{stderr}");
 
     let _ = fs::remove_dir_all(&root);
 }
