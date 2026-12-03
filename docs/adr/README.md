@@ -46,4 +46,4 @@ ADR-NNNN` and add the new record.
 | [0034](0034-an-absent-cap-is-auto-everywhere.md) | An absent `concurrency` is `"auto"` on every host, workers included | Accepted |
 | [0035](0035-a-job-with-no-other-host-does-not-wait.md) | A job whose only candidate is this machine does not wait for a slot when the fallback may run it | Accepted |
 
-Records dated 2026-11-17 to 2026-11-21.
+Records dated 2026-11-17 to 2026-12-02.

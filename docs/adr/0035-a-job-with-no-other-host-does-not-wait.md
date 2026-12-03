@@ -9,13 +9,16 @@ ADR 0032 gave a Light job a fast lane and let it run on the local binary as
 soon as its own light pool was full. A Heavy job kept the ADR 0006 rule: poll
 for a slot for `queue_wait_secs`, then log one line and run locally.
 
-On a config with one `local = true` host and `fallback_local = true`, that wait
-buys nothing. Nothing else can free a slot, and the fallback runs the job on
-this machine anyway, so the queue controls nothing and only adds delay. The
-delay lands on Jellyfin's critical path: it holds the request for the first HLS
-segment until the job starts, and hls.js abandons a fragment after 20 s.
+On a config with one `local = true` host and `fallback_local = true`, no other
+machine can free a slot. The wait did cap concurrency there: when the holder
+freed the slot in time, the waiting job took it and ran after the holder, so the
+two were serialized. When it did not free in time, the fallback ran the job on
+this machine anyway and the wait only added delay. That delay lands on
+Jellyfin's critical path: it holds the request for the first HLS segment until
+the job starts, and hls.js abandons a fragment after 20 s. The change trades
+that cap for latency: the fallback now starts the job at once beside the holder.
 
-Measured on the homebase client (one local host, `concurrency` sized to 1) with
+Measured on the client (one local host, `concurrency` sized to 1) with
 a SyncPlay group of two viewers:
 
 - Each viewer opens its own Jellyfin session, so each one needs its own remux
@@ -51,18 +54,29 @@ exists or the fallback is forbidden, and still names itself in
 ## Consequences
 
 - A single-host config with the fallback allowed starts its jobs at once. The
-  cap no longer delays anything there, and it never limited concurrency there
-  either: the fallback ran the job after the wait. An operator who wants the
-  cap enforced instead of delayed sets `fallback_local = false`, the switch
-  ADR 0019 added for it: the wait then stays as the queue for this machine's
-  own slot, and only a job that cannot start within it is refused.
-- A multi-host config behaves exactly as before, a live down verdict included:
-  the wait is what lets a job reach a better host instead of encoding on a
-  client without a GPU, and what gives the janitor time to retest a host
-  another process marked down.
-- The concurrent set after a wait is the same set that now starts at once. The
-  change removes the delay, not the load: a heavy cap of 1 on one machine
-  produced two concurrent jobs either way.
+  cap no longer delays them, but it no longer serializes them either: before
+  this change a job waited for the held slot, and if the holder freed it within
+  `queue_wait_secs` the job took that slot and ran after it. Now the fallback
+  runs at once beside the holder, even when its slot would have freed soon, so
+  two heavy jobs on a cap-1 host can overlap where before they were serialized
+  whenever the holder freed in time. An operator who wants the cap enforced
+  sets `fallback_local = false`, the switch ADR 0019 added: the wait then stays
+  as the queue for this machine's own slot, but a job that cannot start within
+  it is refused, so a second viewer still fails after the full wait.
+- A multi-host config keeps the wait only for a host that `has_remote_candidate`
+  accepts: a machine that is not this one, advertises every capability the job
+  needs and declares a read root for every input. A worker that lists `qsv`
+  beside a job that needs `vaapi`, or a worker that mounts none of the input
+  roots, does not qualify, so the wait is dropped and the local fallback
+  overlaps the held slot exactly as on one host. When a candidate does exist,
+  the wait still lets the job reach a better host instead of encoding on a
+  client without a GPU, and still gives the janitor time to retest a host
+  another process marked down, a live down verdict included.
+- Waiting did cap concurrency on a single host: a job that got the freed slot
+  ran after the holder, not beside it. Removing the wait removes that ceiling
+  along with the delay. A heavy cap of 1 on one machine now admits two
+  concurrent heavy jobs whenever the slot is held at dispatch time, including
+  when the holder would have freed it inside the wait.
 - `rrffmpeg-stats` is unaffected. The fallback path logs no `started` or
   `finished` event, before and after this change.
 
