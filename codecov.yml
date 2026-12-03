@@ -1,0 +1,13 @@
+# Codecov reports; it fails a check only on a real drop. The hard floor is the CI's
+# `cargo llvm-cov --fail-under-lines 85`.
+comment: false
+
+coverage:
+  status:
+    project:
+      default:
+        threshold: 1%
+    patch:
+      default:
+        target: 80%
+        threshold: 5%
