@@ -81,10 +81,11 @@ Rules that apply once a worker is configured:
    `fallback_local = false`. The wait only happens when another host could take
    the job, so a config with one local host starts it at once (ADR 0035). Keep
    `fallback_local` false on a GPU-less client: an `ffmpeg`
-   job then exits 1 and logs `no worker slot after`, while an `ffprobe` still
-   falls back, because a local probe is cheap and Jellyfin needs it for
-   direct-play. On a shared box the fallback runs ffmpeg at the lowest priority,
-   on the wrong hardware, and can trip a memory cap.
+   job then exits 1 and logs `no worker slot after` when another host could
+   have taken it, `no other host can take this job` when none could, while an
+   `ffprobe` still falls back, because a local probe is cheap and Jellyfin
+   needs it for direct-play. On a shared box the fallback runs ffmpeg at the
+   lowest priority, on the wrong hardware, and can trip a memory cap.
 3. A per-host key belongs in `ssh_args`, not in a shell wrapper. The global
    `ssh_args` list applies to every host, and a host's own list is appended, so
    one worker can add `-i /home/alice/.ssh/worker` while the shared options are

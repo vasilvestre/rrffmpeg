@@ -30,10 +30,13 @@ a SyncPlay group of two viewers:
 ## Decision
 
 `Scheduler::has_remote_candidate` answers whether a host that is not this
-machine is up, advertises every capability the job needs, and declares a root
-for every input. When it answers false, the dispatch wait is zero. Everything
-else is unchanged: the slot is still taken when one is free, the local fallback
-still runs, and the log line says which case applied:
+machine advertises every capability the job needs and declares a root for
+every input. A live down verdict does not remove a host: it expires within
+`down_ttl_secs` and the janitor retests the host meanwhile, so the wait is
+what lets the job reach that worker. When no host qualifies, the dispatch
+wait is zero. Everything else is unchanged: the slot is still taken when one
+is free, the local fallback still runs, and the log line says which case
+applied:
 
 ```text
 rrffmpeg: no other host can take this job, running locally
@@ -48,8 +51,10 @@ exists, and still names itself in `no worker slot after 60s`.
   anything there, and it never limited concurrency there either: the fallback
   ran the job after the wait. An operator who wants the cap enforced instead of
   delayed sets `fallback_local = false`, the switch ADR 0019 added for it.
-- A multi-host config behaves exactly as before. The wait is what lets a job
-  reach a better host instead of encoding on a client without a GPU.
+- A multi-host config behaves exactly as before, a live down verdict included:
+  the wait is what lets a job reach a better host instead of encoding on a
+  client without a GPU, and what gives the janitor time to retest a host
+  another process marked down.
 - The concurrent set after a wait is the same set that now starts at once. The
   change removes the delay, not the load: a heavy cap of 1 on one machine
   produced two concurrent jobs either way.
@@ -72,7 +77,8 @@ exists, and still names itself in `no worker slot after 60s`.
 
 ## Measure
 
-`a_single_local_host_does_not_wait` and `a_remote_candidate_keeps_the_wait` in
-`tests/no_remote_candidate.rs` hold the slot with a real `flock` from another
-process: the first returns in milliseconds with `queue_wait_secs = 60`, the
-second still spends its 2 s and names them.
+`a_single_local_host_does_not_wait`, `a_remote_candidate_keeps_the_wait` and
+`a_down_verdict_keeps_the_wait` in `tests/no_remote_candidate.rs` hold the
+slot with a real `flock` from another process, or publish a live down
+verdict: the first returns in milliseconds with `queue_wait_secs = 60`, the
+others still spend their 2 s and name them.

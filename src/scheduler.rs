@@ -214,10 +214,16 @@ impl Scheduler {
     /// A job whose only candidate is this machine has nothing to wait for: the
     /// local fallback runs it here whatever the queue does, so the wait is
     /// latency and no admission control. See ADR 0035.
+    ///
+    /// A live down verdict does not remove a host: it expires within
+    /// `down_ttl_secs` and the janitor retests the host meanwhile, so the wait
+    /// is what lets this job reach that machine instead of encoding here.
     pub fn has_remote_candidate(&self, job: &Job) -> bool {
-        self.hosts
-            .iter()
-            .any(|host| !host.local && self.eligible(host, job))
+        self.hosts.iter().any(|host| {
+            !host.local
+                && self.capability_ok(host, job.capabilities.as_slice())
+                && paths::reads_inputs(host, &job.args)
+        })
     }
 
     /// The machine this process runs on, when it takes jobs itself and can

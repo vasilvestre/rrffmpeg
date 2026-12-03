@@ -216,3 +216,53 @@ fn a_remote_candidate_keeps_the_wait() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+/// A live down verdict is a reason to wait, not a reason to skip the wait:
+/// the verdict expires in `down_ttl_secs` and the janitor retests the host
+/// meanwhile, so the retry Jellyfin starts right after a dropped handshake
+/// still gives the worker its chance instead of encoding here at once.
+#[test]
+fn a_down_verdict_keeps_the_wait() {
+    let root = dir("down");
+    let state = root.join("state");
+    fs::create_dir_all(&state).expect("state dir");
+
+    let locks = LockDir::new(&state);
+    locks.mark_down("worker", Duration::from_secs(60));
+
+    let marker = root.join("ran");
+    let bin = root.join("local");
+    executable(
+        &bin,
+        &format!("#!/bin/sh\ntouch '{}'\nexit 0\n", marker.display()),
+    );
+
+    let config = root.join("config.toml");
+    fs::write(
+        &config,
+        format!(
+            "state_dir = \"{state}\"\nqueue_wait_secs = 2\nfallback_local = true\nssh_persist_secs = 0\n\n\
+             [[hosts]]\nname = \"worker\"\nreads = [\"/m\"]\nconcurrency = 1\nlight_concurrency = 2\n",
+            state = state.display()
+        ),
+    )
+    .expect("config");
+
+    let (out, elapsed) = run(&config, &bin, &["-i", "file:/m/x.mkv", "-c:v", "libx264"]);
+
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(marker.exists(), "the local binary did not run");
+    assert!(
+        elapsed >= Duration::from_secs(2),
+        "skipped the wait after {elapsed:?} because the only worker carried a down verdict"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("no worker slot after 2s"), "{stderr}");
+
+    let _ = fs::remove_dir_all(&root);
+}
