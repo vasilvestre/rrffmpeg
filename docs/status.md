@@ -78,8 +78,10 @@ agent 33.92 ms p99 (ADR 0014). Method and raw runs in `latency.md`.
   the replay off the critical path.
 - **A forgotten fallback still encodes locally.** `fallback_local` defaults to
   true so a v0.5.0 config keeps working, which means a GPU-less client that
-  never sets it false still transcodes on the wrong hardware after
-  `queue_wait_secs`. Set it false. See [`configuration.md`](configuration.md).
+  never sets it false still transcodes on the wrong hardware. On a client whose
+  only host is itself, that fallback now starts at once with no
+  `queue_wait_secs` delay (ADR 0035); the wait still applies when another host
+  could take the job. Set it false. See [`configuration.md`](configuration.md).
 
 ## Next
 

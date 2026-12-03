@@ -75,9 +75,12 @@ exists or the fallback is forbidden, and still names itself in
   another process marked down, a live down verdict included.
 - Waiting did cap concurrency on a single host: a job that got the freed slot
   ran after the holder, not beside it. Removing the wait removes that ceiling
-  along with the delay. A heavy cap of 1 on one machine now admits two
-  concurrent heavy jobs whenever the slot is held at dispatch time, including
-  when the holder would have freed it inside the wait.
+  along with the delay. The local fallback takes no lease and does not count
+  toward the heavy cap, so nothing bounds it: with the slot held, each arriving
+  job starts one local ffmpeg beside the holder, including when the holder
+  would have freed the slot inside the wait. A cap of 1 on one machine admits
+  the holder plus every such job, N+1 processes, not two, and an operator
+  sizing memory must not read two as a ceiling.
 - `rrffmpeg-stats` is unaffected. The fallback path logs no `started` or
   `finished` event, before and after this change.
 
