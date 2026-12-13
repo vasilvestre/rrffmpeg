@@ -358,8 +358,19 @@ fn now_millis() -> u64 {
 
 /// Does this pid still exist? Signal 0 asks the kernel and delivers nothing.
 /// A pid of zero means "every process in my group", so it is never a job.
+/// An exited child its parent has not waited for still answers to signal 0,
+/// so the procfs state decides: `Z` (zombie) and `X` (dead) read as gone.
 pub(crate) fn pid_alive(pid: i32) -> bool {
-    pid > 0 && unsafe { libc::kill(pid, 0) == 0 }
+    pid > 0 && unsafe { libc::kill(pid, 0) == 0 } && !matches!(proc_state(pid), Some(b'Z' | b'X'))
+}
+
+/// The state letter of `/proc/<pid>/stat`. The command name sits in
+/// parentheses and may hold spaces or parentheses, so the state is the first
+/// field after the last `)`. `None` when procfs is absent or unreadable.
+fn proc_state(pid: i32) -> Option<u8> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let rest = &stat[stat.rfind(')')? + 1..];
+    rest.trim_start().as_bytes().first().copied()
 }
 
 #[cfg(test)]
@@ -617,6 +628,25 @@ mod tests {
         assert!(!locks.is_down("worker"), "garbage must read as up");
         assert!(!path.exists(), "the unreadable verdict must be removed");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A client its parent never waits for stays a zombie: signal 0 still
+    /// answers, and the slot line kept the worker full until the parent died.
+    #[test]
+    fn a_zombie_holder_is_not_alive() {
+        let mut child = std::process::Command::new("/bin/true")
+            .spawn()
+            .expect("spawn a child that exits at once");
+        let pid = child.id() as i32;
+        assert!(
+            eventually(|| {
+                std::fs::read_to_string(format!("/proc/{pid}/stat"))
+                    .is_ok_and(|stat| stat[stat.rfind(')').unwrap_or(0)..].contains("Z"))
+            }),
+            "the child did not become a zombie"
+        );
+        assert!(!pid_alive(pid), "a zombie still holds the worker slot");
+        let _ = child.wait();
     }
 
     #[test]
