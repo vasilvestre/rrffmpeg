@@ -118,7 +118,7 @@ impl Scheduler {
         if let Some(lease) = self.acquire(job) {
             return Some(lease);
         }
-        let lanes = self.lanes(job);
+        let mut lanes = self.lanes(job);
         let mut wait = base_interval(job.priority);
         let mut refresh_due = Instant::now() + REFRESH_EVERY;
         loop {
@@ -140,22 +140,27 @@ impl Scheduler {
                 // worker hands out one slot per backoff step.
                 free = true;
                 let host = &self.hosts[index];
-                if let Some(lane) = lanes.get(&host.name) {
-                    // Pass when fewer tickets rank ahead than there are slots
-                    // free right now: the first jobs go at once, in order.
-                    let open = host
-                        .slots(class)
-                        .saturating_sub(self.locks.occupancy(host, class));
-                    ready = self.queue.before_me(lane) < open;
-                    if ready && let Some(guard) = self.locks.try_acquire(host, &job.id, class) {
-                        // Only a job that had to wait is charged, so the
-                        // shares measure contention and not idle history.
-                        self.queue.charge(&host.name, class, &self.client);
-                        return Some(Lease {
-                            host: host.clone(),
-                            _guard: guard,
-                        });
-                    }
+                // A host that was down when this wait began holds no lane. It
+                // is eligible now, so join it as if it had been all along:
+                // otherwise the free slot it offers is never tried.
+                let lane = lanes.entry(host.name.clone()).or_insert_with(|| {
+                    self.queue
+                        .join(&host.name, class, job.priority, &self.client, self.weight)
+                });
+                // Pass when fewer tickets rank ahead than there are slots
+                // free right now: the first jobs go at once, in order.
+                let open = host
+                    .slots(class)
+                    .saturating_sub(self.locks.occupancy(host, class));
+                ready = self.queue.before_me(lane) < open;
+                if ready && let Some(guard) = self.locks.try_acquire(host, &job.id, class) {
+                    // Only a job that had to wait is charged, so the
+                    // shares measure contention and not idle history.
+                    self.queue.charge(&host.name, class, &self.client);
+                    return Some(Lease {
+                        host: host.clone(),
+                        _guard: guard,
+                    });
                 }
             }
             let now = Instant::now();
@@ -613,6 +618,50 @@ mod tests {
         drop(second);
         drop(lease);
         assert_eq!(scheduler.running(&host, Class::Heavy), 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A host that was down when the wait began holds no lane. Once it is up
+    /// and has a free slot, the job must take it, not sit out the deadline on
+    /// the lane of a full host.
+    #[test]
+    fn a_waiting_job_takes_a_host_that_was_down_when_it_started_waiting() {
+        let (dir, locks) = scratch("down-at-wait");
+        let _serial = crate::exclusive();
+        let mut preferred = host("preferred", 2, &[]);
+        preferred.prefer = 10;
+        let full = host("full", 1, &[]);
+        let scheduler = Arc::new(Scheduler::new(
+            vec![preferred, full],
+            locks,
+            Duration::from_secs(60),
+        ));
+        scheduler.mark_down("preferred");
+        let held = scheduler
+            .acquire(&job(0, &[]))
+            .expect("the other host's slot");
+        assert_eq!(held.host.name, "full");
+
+        let waiter = {
+            let scheduler = Arc::clone(&scheduler);
+            thread::spawn(move || {
+                let start = Instant::now();
+                let lease = scheduler.acquire_blocking(&job(0, &[]), Duration::from_secs(2));
+                (lease, start.elapsed())
+            })
+        };
+        thread::sleep(Duration::from_millis(100));
+        scheduler.mark_up("preferred");
+
+        let (lease, waited) = waiter.join().expect("waiter thread");
+        let lease = lease.expect("the host that came back has a free slot");
+        assert_eq!(lease.host.name, "preferred");
+        assert!(
+            waited < Duration::from_secs(1),
+            "the job must take the free slot, not wait out the deadline: {waited:?}"
+        );
+        drop(lease);
+        drop(held);
         let _ = std::fs::remove_dir_all(dir);
     }
 
