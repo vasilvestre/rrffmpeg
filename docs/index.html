@@ -5,72 +5,106 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>rrffmpeg: a remote FFmpeg wrapper for Jellyfin</title>
 <meta name="description" content="rrffmpeg is a remote FFmpeg wrapper in Rust. It stands in for ffmpeg inside Jellyfin and sends each transcode to the machine that has the GPU, over SSH or through its own agent. Arguments pass through unchanged.">
+<link rel="icon" type="image/svg+xml" href="bob.svg">
 <style>
+  /* Shapes and cream come from vasilvestre.dev; only the colours are this page's own. */
   :root {
-    --fg: #1b1d1e;
-    --muted: #5c6165;
-    --line: #d9dcde;
-    --accent: #0b6b57;
-    --bg-code: #f4f5f4;
+    color-scheme: light dark;
+    --cream: #fffce8;
+    --from: #8a4516;
+    --to: #25626e;
+    --bg: #fffce8;
+    --fg: #4a2a14;
+    --head: #5a2a0c;
+    --muted: #70523d;
+    --line: #dfd6bb;
+    --accent: #8a4516;
+    --bg-code: #f3ecd2;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --fg: #e8eaea;
-      --muted: #a0a6a9;
-      --line: #33383b;
-      --accent: #4fd1a5;
-      --bg-code: #1e2223;
+      --from: #5f2f0f;
+      --to: #173f47;
+      --bg: #1b120b;
+      --fg: #eee0d2;
+      --head: #fffce8;
+      --muted: #c4ac99;
+      --line: #4b3727;
+      --accent: #f2b27e;
+      --bg-code: #2b1e14;
     }
-    body { background: #141718; }
   }
+  * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
   body {
-    margin: 0 auto;
-    padding: 2.5rem 1.25rem 5rem;
-    max-width: 46rem;
+    margin: 0;
+    background: var(--bg);
     color: var(--fg);
-    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font: 1.0625rem/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   }
-  h1, h2, h3 { line-height: 1.25; }
-  h1 { font-size: 2rem; margin-bottom: .25rem; }
-  h2 { font-size: 1.35rem; margin-top: 2.75rem; border-bottom: 1px solid var(--line); padding-bottom: .35rem; }
-  h3 { font-size: 1.05rem; margin-top: 1.75rem; }
-  p.lead { color: var(--muted); margin-top: 0; }
-  a { color: var(--accent); }
+  .wrap { max-width: 49rem; margin: 0 auto; padding: 0 1.25rem; }
+  .colour { background: linear-gradient(var(--from), var(--to)); color: var(--cream); }
+  .colour a { color: inherit; }
+  .colour code { background: rgb(255 252 232 / .16); }
+  :focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; padding-top: 1rem; }
+  .bar a { text-decoration: none; }
+  .bar a:hover { text-decoration: underline; text-underline-offset: .35em; }
+  .bar .brand { display: flex; align-items: center; gap: .7rem; margin-right: auto; font-weight: 700; line-height: 1.25; }
+  .brand img { width: 2.25rem; height: 2.25rem; }
+  .brand small { display: block; font-size: .82rem; font-weight: 400; }
+  .hero { padding-top: 3rem; padding-bottom: 3.5rem; }
+  h1, h2, h3 { line-height: 1.2; }
+  h1, h2 { font-weight: 800; letter-spacing: -.025em; }
+  h1 { margin: 0 0 1rem; font-size: clamp(2.1rem, 6vw, 3rem); }
+  h2 { margin: 3.25rem 0 1rem; color: var(--head); font-size: 1.7rem; }
+  h3 { margin-top: 2rem; color: var(--head); font-size: 1.15rem; }
+  p.lead { margin: 0; font-size: 1.2rem; line-height: 1.5; }
+  .hero p:last-child { margin-bottom: 0; }
+  main a { color: var(--accent); }
   code {
     font: 0.9em/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     background: var(--bg-code);
     padding: .1em .35em;
     border-radius: 4px;
+    overflow-wrap: anywhere;
   }
   pre {
     background: var(--bg-code);
-    padding: 1rem;
-    border-radius: 6px;
+    padding: 1.1rem 1.25rem;
+    border-radius: 1rem 0;
     overflow-x: auto;
-    font: 0.85rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font: 0.875rem/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
-  pre code { background: none; padding: 0; }
-  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .94rem; }
-  th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { font-weight: 600; }
-  td:first-child { white-space: nowrap; }
+  pre code { background: none; padding: 0; overflow-wrap: normal; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .95rem; }
+  th, td { text-align: left; padding: .55rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--head); font-weight: 700; }
+  table code { overflow-wrap: normal; }
   ul { padding-left: 1.2rem; }
   li { margin: .35rem 0; }
-  .facts { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0; padding: 0; list-style: none; }
-  .facts li {
-    margin: 0;
-    padding: .55rem .8rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    font-size: .9rem;
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; margin: 2rem 0; padding: 0; list-style: none; }
+  .facts li { margin: 0; padding: 1rem 1.25rem; border: 2px solid var(--head); border-radius: 1.5rem 0; }
+  .facts b { display: block; color: var(--head); font-size: 1.4rem; line-height: 1.3; }
+  footer { margin-top: 4rem; padding: 1.75rem 0; }
+  @media (min-width: 48rem) { td:first-child { white-space: nowrap; } }
+  @media (max-width: 40rem) {
+    table { display: block; overflow-x: auto; }
+    .bar { column-gap: .9rem; }
+    .bar .brand { flex-basis: 100%; }
   }
-  .facts b { display: block; font-size: 1.15rem; }
-  footer { margin-top: 4rem; color: var(--muted); font-size: .85rem; }
 </style>
 </head>
 <body>
 
+<div class="colour">
+<header class="wrap bar">
+  <a class="brand" href="https://vasilvestre.dev/"><img src="bob.svg" alt="" width="36" height="36"><span><small>Valentin Silvestre</small>rrffmpeg</span></a>
+  <a href="https://vasilvestre.dev/projects">Projects</a>
+  <a href="https://vasilvestre.dev/blog">Blog</a>
+  <a href="https://github.com/vasilvestre/rrffmpeg">GitHub</a>
+</header>
+<div class="wrap hero">
 <h1>rrffmpeg</h1>
 <p class="lead">A remote FFmpeg wrapper in Rust. It stands in for
 <code>ffmpeg</code> and sends each job to the machine that has the GPU, over SSH
@@ -78,6 +112,10 @@ or through the <code>rrffmpeg-agent</code> daemon. It never touches video
 quality, remuxing or encoding. Only dispatch.</p>
 
 <p>One dependency-free static binary, no daemon on the client, no database.</p>
+</div>
+</div>
+
+<main class="wrap">
 
 <h2>Why it exists</h2>
 
@@ -446,10 +484,14 @@ the declared capabilities and reports what placement can serve, including a
 <p>Design choices and their costs are written down in the
 <a href="adr/">decision records</a>.</p>
 
-<footer>
+</main>
+
+<footer class="colour">
+<div class="wrap">
   <a href="https://github.com/vasilvestre/rrffmpeg">Source</a> ·
   <a href="https://github.com/vasilvestre/rrffmpeg/releases">Releases</a> ·
   <a href="https://github.com/vasilvestre/rrffmpeg/issues">Issues</a>
+</div>
 </footer>
 
 </body>
